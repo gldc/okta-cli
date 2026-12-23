@@ -6,6 +6,9 @@ export interface IO {
   out(text: string): void;
   err(text: string): void;
   prompt(question: string): string | null;
+  // Shows a transient status line, or removes it (null). Absent when there is no terminal to
+  // show it on (piped stderr, MCP mode).
+  progress?(text: string | null): void;
   exit(code: number): never;
 }
 
@@ -27,13 +30,24 @@ export interface Ctx {
   env: NodeJS.ProcessEnv;
 }
 
-export function defaultCtx(): Ctx {
+interface OutStream { write(text: string): unknown; isTTY?: boolean }
+
+export function terminalIO(stdout: OutStream, stderr: OutStream): IO {
+  let shown = false;
+  // Any other output removes the status line first, so the two never share a line.
+  const clear = () => { if (shown) { stderr.write("\r\x1b[2K"); shown = false; } };
   const io: IO = {
-    out: (t) => { process.stdout.write(t); },
-    err: (t) => { process.stderr.write(t); },
-    prompt: (q) => prompt(q),
-    exit: (code) => { throw new ExitSignal(code); },
+    out: (t) => { clear(); stdout.write(t); },
+    err: (t) => { clear(); stderr.write(t); },
+    prompt: (q) => { clear(); return prompt(q); },
+    exit: (code) => { clear(); throw new ExitSignal(code); },
   };
+  if (stderr.isTTY) io.progress = (text) => { clear(); if (text !== null) { stderr.write(text); shown = true; } };
+  return io;
+}
+
+export function defaultCtx(): Ctx {
+  const io = terminalIO(process.stdout, process.stderr);
   return {
     io,
     env: process.env,

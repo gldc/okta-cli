@@ -38,7 +38,7 @@ export interface ToolDef {
 }
 
 export const EXCLUDED_GROUPS = new Set(["config", "version", "mcp"]);
-export const EXCLUDED_OPTS = new Set(["json", "yaml", "csv", "csvDialect", "colwidth", "outputFields", "verbose", "confirmation", "help"]);
+export const EXCLUDED_OPTS = new Set(["json", "yaml", "csv", "csvDialect", "colwidth", "outputFields", "addOutputFields", "verbose", "confirmation", "help"]);
 
 export const WRITE_VERBS = [
   "add", "addgroup", "adduser", "create", "update", "replace", "patch", "delete", "remove", "removegroup",

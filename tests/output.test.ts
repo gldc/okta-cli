@@ -37,6 +37,7 @@ describe("output", () => {
     expect(formatResult(rows, { csv: true, csvDialect: "unix" }, warn)).toStartWith('"id","profile.firstName"');
     expect(formatResult(rows, { outputFields: "id" }, warn)).toBe("1   \n22  \n");
     expect(formatResult([], { outputFields: "id" }, warn)).toBe("[]");
+    expect(formatResult(rows, { outputFields: "id", addOutputFields: "status,id" }, warn)).toBe("1   ACTIVE  \n22  STAGED  \n");
     expect(formatResult({ a: 1 }, {}, warn)).toBe('{\n  "a": 1\n}');
   });
 });

@@ -70,6 +70,9 @@ export function stripLinks(v: any): any {
 
 export class OktaClient {
   readonly url: string;
+  // Called after each page of a paginated fetch with that page's item count, and whether
+  // another page follows.
+  onPage?: (count: number, more: boolean) => void;
   private readonly auth: ClientAuth;
   private readonly baseHeaders: Record<string, string>;
   private readonly fetchImpl: typeof fetch;
@@ -253,7 +256,9 @@ export class OktaClient {
       out.push(...((page as unknown[]).map(stripLinks) as T[]));
       if (opts.max !== undefined && out.length >= opts.max) break;
       const next = nextLinkFallback(rsp.headers.get("link"), raw);
-      if (!next || next === lastUrl) break;
+      const more = Boolean(next) && next !== lastUrl;
+      this.onPage?.(page.length, more);
+      if (!next || !more) break;
       lastUrl = next;
       rsp = await this.request("GET", next);
     }
@@ -271,6 +276,7 @@ export class OktaClient {
     const out: unknown[] = first.map(stripLinks);
     let next = nextLinkFallback(rsp.headers.get("link"), first);
     let last: string | undefined;
+    this.onPage?.(first.length, Boolean(next) && first.length > 0);
     while (next && next !== last && out.length) {
       last = next;
       const r = await this.request("GET", next);
@@ -278,6 +284,7 @@ export class OktaClient {
       if (!Array.isArray(page) || page.length === 0) break;
       out.push(...page.map(stripLinks));
       next = nextLinkFallback(r.headers.get("link"), page);
+      this.onPage?.(page.length, Boolean(next) && next !== last);
     }
     return out as T;
   }

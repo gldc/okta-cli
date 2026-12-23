@@ -20,6 +20,15 @@ describe("dotted", () => {
     expect(getDotted({ profile: {} }, "profile.login")).toBeUndefined();
     expect(getDotted(null, "x")).toBeUndefined();
   });
+  test("getDotted addresses array items by index, dotted or bracketed", () => {
+    const log = { target: [{ displayName: "App" }, { displayName: "Bob" }], grid: [[1, 2]] };
+    expect(getDotted(log, "target.1.displayName")).toBe("Bob");
+    expect(getDotted(log, "target[0].displayName")).toBe("App");
+    expect(getDotted(log, "target[0]")).toEqual({ displayName: "App" });
+    expect(getDotted(log, "grid[0][1]")).toBe(2);
+    expect(getDotted(log, "target[5].displayName")).toBeUndefined();
+    expect(getDotted(log, "target.length")).toBeUndefined();
+  });
   test("parseAssignments splits on first =", () => {
     expect(parseAssignments(["a=1", "b=x=y"])).toEqual({ a: "1", b: "x=y" });
     expect(() => parseAssignments(["nope"])).toThrow("nope");

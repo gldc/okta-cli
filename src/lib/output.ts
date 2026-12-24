@@ -1,5 +1,6 @@
 import Papa from "papaparse";
 import { stringify as yamlStringify } from "yaml";
+import { adminPath, hyperlink } from "./admin-links";
 import { dottedKeys, getDotted, isPlainObject, nestedToFlat } from "./dotted";
 
 export interface OutputOptions {
@@ -49,7 +50,7 @@ export function toCsv(rowsIn: unknown, dialect = "excel"): string {
   }) + (dialect === "unix" ? "\n" : "\r\n");
 }
 
-export function toTable(rowsIn: unknown, fieldsSpec: string | null | undefined, maxLen: number | undefined, warn: (msg: string) => void): string {
+export function toTable(rowsIn: unknown, fieldsSpec: string | null | undefined, maxLen: number | undefined, warn: (msg: string) => void, adminOrigin?: string): string {
   const rows = asRows(rowsIn);
   if (rows.length === 0) return "";
   const fields = fieldsSpec ? fieldsSpec.split(",") : Object.keys(rows[0]!);
@@ -65,7 +66,10 @@ export function toTable(rowsIn: unknown, fieldsSpec: string | null | undefined, 
     fields.forEach((f, i) => {
       let v = cell(getDotted(r, f));
       if (maxLen !== undefined && v.length > maxLen) v = v.slice(0, maxLen) + "...";
-      out += v.padEnd(widths[i]!) + (missing[i] ? "" : "  ");
+      // Linked only now, and without the padding: the escape sequence has no width on screen, so it
+      // must not count towards the column width or be cut by maxLen.
+      const path = adminOrigin && adminPath(r, f);
+      out += (path ? hyperlink(adminOrigin + path, v) : v) + " ".repeat(Math.max(0, widths[i]! - v.length)) + (missing[i] ? "" : "  ");
     });
     out += "\n";
   }
@@ -77,13 +81,24 @@ function tableFields(opts: OutputOptions): string | null | undefined {
   return [...new Set([...opts.outputFields.split(","), ...opts.addOutputFields.split(",")])].join(",");
 }
 
-export function formatResult(rv: unknown, opts: OutputOptions, warn: (msg: string) => void): string | undefined {
+function isTable(rv: unknown, opts: OutputOptions): boolean {
+  if (typeof rv === "string" || opts.json || opts.yaml || opts.csv || !opts.outputFields) return false;
+  return Array.isArray(rv) ? rv.length > 0 : isPlainObject(rv) && Object.keys(rv).length > 0;
+}
+
+// Whether formatResult will print a table with at least one id that has an Admin Console page.
+export function hasAdminLinks(rv: unknown, opts: OutputOptions): boolean {
+  if (!isTable(rv, opts)) return false;
+  const fields = tableFields(opts)!.split(",");
+  return asRows(rv).some((r) => fields.some((f) => adminPath(r, f) !== undefined));
+}
+
+export function formatResult(rv: unknown, opts: OutputOptions, warn: (msg: string) => void, adminOrigin?: string): string | undefined {
   if (rv === undefined) return undefined;
   if (typeof rv === "string") return rv;
   if (opts.json) return toSortedJson(rv);
   if (opts.yaml) return toYaml(rv);
   if (opts.csv) return toCsv(rv, opts.csvDialect ?? "excel");
-  const nonEmpty = Array.isArray(rv) ? rv.length > 0 : isPlainObject(rv) && Object.keys(rv).length > 0;
-  if (opts.outputFields && nonEmpty) return toTable(rv, tableFields(opts), opts.colwidth, warn);
+  if (isTable(rv, opts)) return toTable(rv, tableFields(opts), opts.colwidth, warn, adminOrigin);
   return toSortedJson(rv);
 }

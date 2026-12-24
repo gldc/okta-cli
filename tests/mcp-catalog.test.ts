@@ -56,6 +56,10 @@ describe("mcp catalog", () => {
     expect(byName.get("roles_permissions")!.readOnly).toBe(true);
     expect(byName.get("groups_list")!.annotations.destructiveHint).toBe(false);
   });
+  test("a repeatable option with choices restricts its items, not the array", () => {
+    const p = byName.get("trusted_origins_add")!.inputSchema.properties as Record<string, any>;
+    expect(p.scope).toEqual({ type: "array", items: { type: "string", enum: ["CORS", "REDIRECT", "IFRAME_EMBED"] }, description: expect.any(String) });
+  });
   test("integer options", () => {
     const d = defs.find((x) => (x.inputSchema.properties as any).limit)!;
     expect((d.inputSchema.properties as any).limit.type).toBe("integer");

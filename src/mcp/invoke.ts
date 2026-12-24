@@ -2,6 +2,7 @@ import { ExitSignal, type Ctx } from "../cli/context";
 import { OktaClient, type Method, type RequestOptions } from "../okta/client";
 import { ExitError } from "../okta/errors";
 import type { ToolDef } from "./catalog";
+import { validateInput } from "./validate";
 
 // Wraps an already-built client without re-running auth: Object.create(client) preserves the
 // prototype chain (and therefore private fields captured by the original constructor) while
@@ -109,6 +110,9 @@ export function buildArgv(def: ToolDef, input: Record<string, unknown>): string[
 }
 
 export async function invokeTool(def: ToolDef, input: Record<string, unknown>, deps: InvokeDeps): Promise<InvokeResult> {
+  const invalid = validateInput(def, input);
+  if (invalid) return { code: 255, stdout: "", stderr: `ERROR: invalid arguments: ${invalid}\n` };
+
   let argv: string[];
   try {
     argv = buildArgv(def, input);

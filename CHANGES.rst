@@ -1,3 +1,25 @@
+v19.8.0
+=======
+
+* New: the MCP server supports the 2026-07-28 spec, over both HTTP and stdio. Clients on
+  2025-11-25 and older still work - #19
+* New: ``mcp serve`` and ``mcp stdio`` limit tool calls to 300 per minute for the whole server;
+  change it with ``--rate-limit`` or ``OKTA_MCP_RATE_LIMIT`` - #18
+* Changed: ``mcp serve`` answers 403 to requests with an ``Origin`` header it doesn't allow.
+  Local origins are allowed on a loopback bind. If browser-based clients reach a hosted server,
+  or its gateway forwards ``Origin``, list the hostnames with ``--allow-origin`` or
+  ``OKTA_MCP_ALLOWED_ORIGINS`` - #16
+* Changed: ``mcp serve`` answers older clients with an event stream instead of plain JSON, which
+  the MCP spec requires clients to support
+* Fix: MCP tool arguments are checked against the tool's schema before anything runs. A wrong
+  type used to be dropped or turned into text, so ``users_add`` with ``activate: "false"``
+  created an active user - #15
+* Fix: the schemas of ``trusted_origins_add``, ``governance_grants_list`` and
+  ``governance_collections_resources`` put the allowed values of a list option on the list
+  instead of its items
+* Fix: calling an unknown MCP tool returns a protocol error (``-32602``) - #17
+* Fix: ``mcp serve`` on a loopback address also accepts ``localhost`` as the host name
+
 v19.7.0
 =======
 

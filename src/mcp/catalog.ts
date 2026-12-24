@@ -119,7 +119,10 @@ function schemaForOpt(opt: ToolOpt): Record<string, unknown> {
         description: `${opt.description} Pass a JSON value; FILE: paths are not allowed.`,
       };
   }
-  if (opt.choices) schema.enum = opt.choices;
+  if (opt.choices) {
+    if (opt.kind === "string[]") schema.items = { type: "string", enum: opt.choices };
+    else schema.enum = opt.choices;
+  }
   if (opt.default !== undefined) schema.default = opt.default;
   schema.description = opt.isPath ? `${opt.description} Rejected in MCP mode: local file paths are not readable by a tool call.` : opt.description;
   return schema;

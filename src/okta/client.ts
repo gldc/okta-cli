@@ -1,3 +1,4 @@
+import { adminOrigin } from "../lib/admin-links";
 import { isPlainObject } from "../lib/dotted";
 import { CommunicationError, OktaApiError, type OktaErrorBody } from "./errors";
 import { redactHeaders } from "./http-log";
@@ -219,6 +220,26 @@ export class OktaClient {
     const text = await rsp.text();
     if (rsp.status === 204 || text.length === 0) return undefined;
     return stripLinks(JSON.parse(text));
+  }
+
+  // Origin of this org's Admin Console. A client configured with a custom domain has to ask the
+  // org for its Okta domain first. That endpoint is public, so no credentials are sent, and
+  // since links are a nicety any failure means "no links" rather than a failed command.
+  async adminOrigin(): Promise<string | undefined> {
+    const known = adminOrigin(this.url);
+    if (known) return known;
+    const url = `${this.url}/.well-known/okta-organization`;
+    if (this.verbosity >= 1) this.log(`> GET ${url}`);
+    try {
+      const rsp = await this.fetchImpl(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(2000) });
+      if (!rsp.ok) return undefined;
+      const { _links } = (await rsp.json()) as { _links?: Record<string, { href?: string } | undefined> };
+      for (const link of [_links?.organization, _links?.alternate]) {
+        const origin = link?.href && adminOrigin(link.href);
+        if (origin) return origin;
+      }
+    } catch { /* no links */ }
+    return undefined;
   }
 
   // Shared JSON-response parsing (empty-body guard + stripLinks) - used by json() and by

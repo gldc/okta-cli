@@ -1,6 +1,8 @@
 v19.8.0
 =======
 
+* New: user, group and app ids in tables link to their Admin Console page when stdout is a
+  terminal; ``OKTA_CLI_NO_HYPERLINKS=1`` turns this off
 * New: the MCP server supports the 2026-07-28 spec, over both HTTP and stdio. Clients on
   2025-11-25 and older still work - #19
 * New: ``mcp serve`` and ``mcp stdio`` limit tool calls to 300 per minute for the whole server;

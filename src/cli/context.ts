@@ -9,6 +9,9 @@ export interface IO {
   // Shows a transient status line, or removes it (null). Absent when there is no terminal to
   // show it on (piped stderr, MCP mode).
   progress?(text: string | null): void;
+  // Whether `out` goes to a terminal that may be sent hyperlink escape sequences. Unset for piped
+  // stdout and in MCP mode.
+  hyperlinks?: boolean;
   exit(code: number): never;
 }
 
@@ -32,7 +35,7 @@ export interface Ctx {
 
 interface OutStream { write(text: string): unknown; isTTY?: boolean }
 
-export function terminalIO(stdout: OutStream, stderr: OutStream): IO {
+export function terminalIO(stdout: OutStream, stderr: OutStream, env: NodeJS.ProcessEnv = {}): IO {
   let shown = false;
   // Any other output removes the status line first, so the two never share a line.
   const clear = () => { if (shown) { stderr.write("\r\x1b[2K"); shown = false; } };
@@ -43,11 +46,12 @@ export function terminalIO(stdout: OutStream, stderr: OutStream): IO {
     exit: (code) => { clear(); throw new ExitSignal(code); },
   };
   if (stderr.isTTY) io.progress = (text) => { clear(); if (text !== null) { stderr.write(text); shown = true; } };
+  io.hyperlinks = !!stdout.isTTY && env.TERM !== "dumb" && env.OKTA_CLI_NO_HYPERLINKS !== "1";
   return io;
 }
 
 export function defaultCtx(): Ctx {
-  const io = terminalIO(process.stdout, process.stderr);
+  const io = terminalIO(process.stdout, process.stderr, process.env);
   return {
     io,
     env: process.env,

@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { parseBody } from "../lib/body";
-import { formatResult } from "../lib/output";
+import { formatResult, hasAdminLinks } from "../lib/output";
 import type { OktaClient } from "../okta/client";
 import { CommunicationError, ExitError, OktaApiError } from "../okta/errors";
 import type { Ctx } from "./context";
@@ -80,7 +80,8 @@ export function action(ctx: Ctx, handler: Handler, options: { client?: boolean; 
       }
       const rv = await handler(client, opts, ...args);
       progress?.(null);
-      const text = formatResult(rv, opts, (m) => ctx.io.err(m + "\n"));
+      const adminOrigin = ctx.io.hyperlinks && client && hasAdminLinks(rv, opts) ? await client.adminOrigin() : undefined;
+      const text = formatResult(rv, opts, (m) => ctx.io.err(m + "\n"), adminOrigin);
       if (text !== undefined) ctx.io.out(text.endsWith("\n") ? text : text + "\n");
     } catch (e) {
       ctx.io.exit(mapError(ctx, e));

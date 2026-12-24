@@ -1,3 +1,9 @@
+v19.8.0
+=======
+
+* New: user, group and app ids in tables link to their Admin Console page when stdout is a
+  terminal; ``OKTA_CLI_NO_HYPERLINKS=1`` turns this off
+
 v19.7.0
 =======
 

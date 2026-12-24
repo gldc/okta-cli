@@ -21,6 +21,8 @@ v19.8.0
 * Fix: the schemas of ``trusted_origins_add``, ``governance_grants_list`` and
   ``governance_collections_resources`` put the allowed values of a list option on the list
   instead of its items
+* Fix: ``users delete`` said the user was deleted when Okta had only deactivated them. It now says
+  which of the two happened; as before, deleting an active user takes a second run
 * Fix: calling an unknown MCP tool returns a protocol error (``-32602``) - #17
 * Fix: ``mcp serve`` on a loopback address also accepts ``localhost`` as the host name
 

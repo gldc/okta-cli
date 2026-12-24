@@ -58,11 +58,16 @@ const DESTRUCTIVE_RE = /(^|-)(delete|remove|removeuser|revoke|deactivate|suspend
 // FILE_PATH_OPT_LONGS below). `--delete` (theme assets) is a mutation with no --file present.
 // `--show`/`--hide` (org footer) toggle a server-side setting via POST with no --body/--set
 // present - the leaf name ("footer") carries no write verb, so the option itself has to force it.
-const NEVER_READ_ONLY_OPT_LONGS = new Set(["--body", "--set", "--file", "--cert", "--key", "--chain", "--delete", "--show", "--hide"]);
+const NEVER_READ_ONLY_OPT_LONGS = new Set(["--body", "--from-json", "--set", "--file", "--cert", "--key", "--chain", "--delete", "--show", "--hide"]);
 
 // Options whose value is a path read from the server's filesystem; rejected outright in MCP
 // mode (src/mcp/invoke.ts) rather than passed through.
 export const FILE_PATH_OPT_LONGS = new Set(["--file", "--cert", "--key", "--chain"]);
+
+// Options parsed by parseBody() (src/lib/body.ts) or the like, where a `FILE:<path>` value reads a
+// local file. As kind "body" they take a JSON value, and buildArgv rejects the FILE: prefix. Any
+// new option that accepts FILE: belongs here (tests/mcp-catalog.test.ts checks the whole catalog).
+const BODY_OPT_LONGS = new Set(["--body", "--from-json"]);
 
 export function toolName(path: string[]): string {
   return path.map((p) => p.replace(/-/g, "_")).join("_");
@@ -84,7 +89,7 @@ export function isReadOnly(leaf: Command, path: string[]): boolean {
 }
 
 function optKind(opt: Command["options"][number]): ToolOpt["kind"] {
-  if (opt.long === "--body") return "body";
+  if (BODY_OPT_LONGS.has(opt.long ?? "")) return "body";
   if (opt.negate) return "boolean";
   if (!opt.required && !opt.optional) return "boolean";
   const parseArgName = (opt.parseArg as { name?: string } | undefined)?.name;

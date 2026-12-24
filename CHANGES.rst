@@ -7,6 +7,9 @@ v19.7.0
   ``--output-fields`` replaces them - flypenguin/okta-cli#19
 * New: multi-page fetches show a ``Fetched <n> items...`` line on stderr when it is a
   terminal - flypenguin/okta-cli#22
+* Security: in MCP mode, ``users_update`` and ``users_replace`` no longer accept ``FILE:`` in
+  ``--from-json``. With write access, an MCP client could use it to send a local JSON file to
+  Okta. ``FILE:`` on the command line is unchanged
 
 v19.6.1
 =======

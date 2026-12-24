@@ -26,7 +26,8 @@ export interface ServerDeps {
 
 // SDK errors and request headers quote the client's input: keep them to one short log line.
 function printable(s: string): string {
-  return JSON.stringify(s.slice(0, 300));
+  // JSON leaves DEL and the C1 controls raw, and some terminals act on those.
+  return JSON.stringify(s.slice(0, 300)).replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
 export function createMcpServer(deps: ServerDeps): Server {
@@ -127,7 +128,13 @@ export async function serveStdio(deps: ServerDeps): Promise<void> {
     onerror: (e) => deps.log(`mcp error: ${printable(e.message)}`),
   });
 
-  const pending = new Set<unknown>();
+  // Counted per id, because a careless script may reuse one while it is still running.
+  const pending = new Map<unknown, number>();
+  const settle = (id: unknown) => {
+    const left = (pending.get(id) ?? 0) - 1;
+    if (left > 0) pending.set(id, left);
+    else pending.delete(id);
+  };
   let ended = false;
   let resolve!: () => void;
   const finished = new Promise<void>((r) => { resolve = r; });
@@ -137,20 +144,20 @@ export async function serveStdio(deps: ServerDeps): Promise<void> {
   const send = transport.send.bind(transport);
   transport.onmessage = (m) => {
     // A subscription stays open until the client leaves, so it is never waited for.
-    if ("method" in m && "id" in m && m.method !== "subscriptions/listen") pending.add(m.id);
+    if ("method" in m && "id" in m && m.method !== "subscriptions/listen") pending.set(m.id, (pending.get(m.id) ?? 0) + 1);
     // A cancelled request gets no answer.
-    if ("method" in m && m.method === "notifications/cancelled") pending.delete(m.params?.requestId);
+    if ("method" in m && m.method === "notifications/cancelled") settle(m.params?.requestId);
     onmessage?.(m);
   };
   transport.send = async (m) => {
     try {
       await send(m);
     } finally {
-      if (!("method" in m)) pending.delete(m.id);
+      if (!("method" in m)) settle(m.id);
       finishIfDone();
     }
   };
-  // The SDK closes the transport itself when stdout breaks or a message is too large.
+  // The SDK closes the transport itself, for example when a message is too large.
   transport.onclose = () => {
     onclose?.();
     resolve();

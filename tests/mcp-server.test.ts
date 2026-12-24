@@ -151,8 +151,9 @@ describe("mcp 2026-07-28 wire format", () => {
 test("client input can't forge a log line", async () => {
   logs.length = 0;
   await post("tools/call", { name: "x\nmcp tool=fake code=0", arguments: {} }, { "mcp-name": "x" });
+  await post("tools/list", {}, { origin: "https://x\u009b31m" });
   expect(logs.length).toBeGreaterThan(0);
-  for (const l of logs) expect(l).not.toContain("\n");
+  for (const l of logs) expect(l).not.toMatch(/[\x00-\x1f\x7f-\x9f]/);
 });
 
 // Concurrent, because each waits for Bun's 10 second idle limit.
@@ -239,6 +240,11 @@ describe("mcp stdio shutdown", () => {
     expect(r.messages.map((m) => m.id)).toEqual([1, 2]);
     expect(r.messages[0].result.serverInfo.name).toBe("okta-cli");
     expect(r.stderr).toContain("okta-cli mcp: serving");
+  }, 10_000);
+  test("a reused request id still gets every answer", async () => {
+    const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "groups_list", arguments: {} } };
+    const r = await run(lines(init, call), okta.url);
+    expect(r.messages).toHaveLength(2);
   }, 10_000);
   test("a write still running when stdin closes reports its result", async () => {
     const slow = startServer([

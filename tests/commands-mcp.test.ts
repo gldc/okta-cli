@@ -45,4 +45,17 @@ describe("mcp tools", () => {
     expect(help).toContain("--port");
     expect(help).toContain("--read-only");
   });
+  test("mcp serve/stdio reject a bad rate limit or allowed origin before serving", async () => {
+    for (const [argv, env, message] of [
+      [["mcp", "stdio", "--rate-limit", "0"], {}, "rate limit must be a whole number"],
+      [["mcp", "serve"], { OKTA_MCP_RATE_LIMIT: "lots" }, "rate limit must be a whole number"],
+      [["mcp", "serve", "--allow-origin", "https://app.example.com"], {}, "Allowed origins are hostnames"],
+      [["mcp", "serve"], { OKTA_MCP_ALLOWED_ORIGINS: "app.example.com:8080" }, "Allowed origins are hostnames"],
+    ] as const) {
+      const { ctx, err } = testCtx("http://127.0.0.1:1");
+      ctx.env = env;
+      expect(await runTest([...argv], ctx)).toBe(255);
+      expect(err.join("")).toContain(message);
+    }
+  });
 });

@@ -366,8 +366,8 @@ covered - this CLI is an admin tool.
 
 ## MCP server
 
-`okta-cli mcp` exposes every CLI command as an MCP tool (spec 2025-11-25), over streamable
-HTTP or stdio. The catalog is generated from the command tree at startup - each leaf command
+`okta-cli mcp` exposes every CLI command as an MCP tool (spec 2026-07-28; clients on
+2025-11-25 and older still work), over streamable HTTP or stdio. The catalog is generated from the command tree at startup - each leaf command
 becomes one tool named after its path with `_` separators (`users list` -> `users_list`,
 `gov entitlement-bundles get` -> `governance_entitlement_bundles_get`). A tool call runs
 through the same code path as the CLI (auth, lookups, pagination, `--json` formatting, error
@@ -405,6 +405,15 @@ the command line - an explicit flag always wins over the environment default.
 
 `FILE:` body prefixes and other local-file options are rejected in MCP mode; a tool call never
 reads a file on the server's filesystem.
+
+**Rate limit:** the server accepts 300 tool calls per minute across all its clients. Change it with
+`--rate-limit <n>` or `OKTA_MCP_RATE_LIMIT`. A call over the limit returns an error that says when
+to retry, and never reaches Okta.
+
+**Browser origins:** `mcp serve` answers 403 to a request whose `Origin` header it doesn't allow;
+requests without one (most MCP clients) are unaffected. A loopback bind allows local origins. For
+anything else, list the hostnames with `--allow-origin app.example.com` (repeatable) or
+`OKTA_MCP_ALLOWED_ORIGINS` (comma-separated).
 
 **No auth on `/mcp`:** `mcp serve`'s HTTP endpoint has no authentication of its own - anyone who
 can reach the port can call it. The Dockerfile binds `0.0.0.0` and defaults to read-only, but it

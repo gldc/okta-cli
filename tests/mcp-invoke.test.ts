@@ -96,6 +96,30 @@ describe("invokeTool", () => {
     expect(r.stderr).toContain("unknown argument");
     expect(srv.calls.length).toBe(before);
   });
+  test("arguments that don't match the schema → 255 naming the field, without network", async () => {
+    const before = srv.calls.length;
+    for (const [name, input, message] of [
+      ["users_add", { activate: "false" }, "activate must be boolean"],
+      ["groups_get", { "name-or-id": { a: 1 } }, "name-or-id must be string"],
+      ["users_list", { match: [{ a: 1 }] }, "match.0 must be string"],
+      ["trusted_origins_add", { name: "x", origin: "https://x.io", scope: ["NOPE"] }, "scope.0 must be one of: CORS, REDIRECT, IFRAME_EMBED"],
+      ["users_assign_role", { user: "x" }, "missing argument: type"],
+      ["governance_requests_add", { body: 5 }, "body must be one of these types: object, array, string"],
+    ] as const) {
+      const r = await invokeTool(byName.get(name)!, input, deps(client));
+      expect(r.code).toBe(255);
+      expect(r.stderr).toContain(message);
+    }
+    expect(srv.calls.length).toBe(before);
+  });
+  test("null counts as not given, but a required argument still has to be there", async () => {
+    expect((await invokeTool(byName.get("users_list")!, { filter: null, match: null }, deps(client))).code).toBe(0);
+    expect((await invokeTool(byName.get("groups_get")!, { "name-or-id": null }, deps(client))).stderr).toContain("missing argument: name-or-id");
+  });
+  test("a long bad list reports its first problem only", async () => {
+    const r = await invokeTool(byName.get("users_list")!, { match: Array(100_000).fill(1) }, deps(client));
+    expect(r.stderr).toBe("ERROR: invalid arguments: match.0 must be string\n");
+  });
   test("users_update/users_replace --from-json: FILE: never reads or sends a local file", async () => {
     srv.add({ method: "POST", path: "/api/v1/users/00u1", body: { id: "00u1" } });
     srv.add({ method: "PUT", path: "/api/v1/users/00u1", body: { id: "00u1" } });

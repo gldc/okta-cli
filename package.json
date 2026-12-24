@@ -1,6 +1,6 @@
 {
   "name": "okta-cli",
-  "version": "19.7.0",
+  "version": "19.8.0",
   "description": "An Okta command line interface for scripting and quickly performing routine tasks",
   "license": "MIT",
   "type": "module",
@@ -16,13 +16,15 @@
     "build": "bun build --compile src/main.ts --outfile dist/okta-cli"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "ajv": "^8.20.0",
     "commander": "^15.0.0",
     "papaparse": "^5.7.0",
     "read-excel-file": "^9.3.10",
     "yaml": "^2.9.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/bun": "latest",
     "@types/papaparse": "^5.5.2",
     "openapi-typescript": "^7.13.0",

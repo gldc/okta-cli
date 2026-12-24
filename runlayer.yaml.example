@@ -27,3 +27,7 @@ env:
   # ~0.5 MB per tools/list, which is slow to scan and hard for clients to use.
   OKTA_MCP_INCLUDE: users_*,groups_*,apps_*,logs_list
   # OKTA_MCP_EXCLUDE: "*_delete"
+  # Tool calls per minute for the whole server (default 300).
+  # OKTA_MCP_RATE_LIMIT: "300"
+  # Hostnames of browser-based clients whose Origin header reaches the server; others get a 403.
+  # OKTA_MCP_ALLOWED_ORIGINS: app.example.com

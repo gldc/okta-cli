@@ -196,17 +196,26 @@ describe("mcp stdio transport", () => {
       stderr: "pipe",
     });
     const initialize = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "t", version: "0" } } };
+    const stderrP = new Response(proc.stderr).text();
     proc.stdin.write(`${JSON.stringify(initialize)}\n`);
+    proc.stdin.flush();
+    // The SDK drops requests still in flight at EOF, so read the answer before closing stdin.
+    const reader = proc.stdout.getReader();
+    const decoder = new TextDecoder();
+    let stdout = "";
+    while (!stdout.includes("\n")) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      stdout += decoder.decode(value, { stream: true });
+    }
     await proc.stdin.end();
 
-    const stdoutP = new Response(proc.stdout).text();
-    const stderrP = new Response(proc.stderr).text();
     const exitCode = await Promise.race([
       proc.exited,
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timed out waiting for exit")), 5000)),
     ]);
     expect(exitCode).toBe(0);
-    const stdout = await stdoutP;
+    for (let r = await reader.read(); !r.done; r = await reader.read()) stdout += decoder.decode(r.value, { stream: true });
     const lines = stdout.split("\n").filter((l) => l.length > 0);
     expect(lines).toHaveLength(1);
     const response = JSON.parse(lines[0]!);

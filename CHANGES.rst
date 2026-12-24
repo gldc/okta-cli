@@ -11,6 +11,8 @@ v19.8.0
   ``OKTA_MCP_ALLOWED_ORIGINS`` - #16
 * Changed: ``mcp serve`` answers older clients with an event stream instead of plain JSON, which
   the MCP spec requires clients to support
+* Changed: ``mcp stdio`` drops requests that are still running when the client closes stdin, so
+  scripts must read the answer before closing it
 * Fix: MCP tool arguments are checked against the tool's schema before anything runs. A wrong
   type used to be dropped or turned into text, so ``users_add`` with ``activate: "false"``
   created an active user - #15

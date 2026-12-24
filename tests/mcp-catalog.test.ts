@@ -132,6 +132,15 @@ describe("mcp catalog", () => {
     const bulk = byName.get("users_bulk_add")!;
     expect(bulk.args[0]!.isPath).toBe(true);
   });
+  test("every option that documents FILE: rejects a FILE: value", () => {
+    const fileOpts = defs.flatMap((def) => def.opts.filter((o) => o.description.includes("FILE:")).map((opt) => ({ def, opt })));
+    expect(fileOpts.length).toBeGreaterThan(50);
+    expect(fileOpts.some(({ opt }) => opt.long === "--from-json")).toBe(true);
+    const accepted = fileOpts.filter(({ def, opt }) => {
+      try { buildArgv({ ...def, args: [] }, { [opt.attr]: "FILE:/etc/passwd" }); return true; } catch { return false; }
+    });
+    expect(accepted.map(({ def, opt }) => `${def.name} ${opt.long}`)).toEqual([]);
+  });
   test("filterCatalog read-only / include / exclude", () => {
     const ro = filterCatalog(defs, { readOnly: true });
     expect(ro.every((d) => d.readOnly)).toBe(true);

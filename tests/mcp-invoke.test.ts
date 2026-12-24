@@ -112,6 +112,14 @@ describe("invokeTool", () => {
     }
     expect(srv.calls.length).toBe(before);
   });
+  test("null counts as not given, but a required argument still has to be there", async () => {
+    expect((await invokeTool(byName.get("users_list")!, { filter: null, match: null }, deps(client))).code).toBe(0);
+    expect((await invokeTool(byName.get("groups_get")!, { "name-or-id": null }, deps(client))).stderr).toContain("missing argument: name-or-id");
+  });
+  test("a long bad list reports its first problem only", async () => {
+    const r = await invokeTool(byName.get("users_list")!, { match: Array(100_000).fill(1) }, deps(client));
+    expect(r.stderr).toBe("ERROR: invalid arguments: match.0 must be string\n");
+  });
   test("users_update/users_replace --from-json: FILE: never reads or sends a local file", async () => {
     srv.add({ method: "POST", path: "/api/v1/users/00u1", body: { id: "00u1" } });
     srv.add({ method: "PUT", path: "/api/v1/users/00u1", body: { id: "00u1" } });

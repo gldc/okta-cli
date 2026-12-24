@@ -148,14 +148,45 @@ describe("mcp 2026-07-28 wire format", () => {
   });
 });
 
+test("client input can't forge a log line", async () => {
+  logs.length = 0;
+  await post("tools/call", { name: "x\nmcp tool=fake code=0", arguments: {} }, { "mcp-name": "x" });
+  expect(logs.length).toBeGreaterThan(0);
+  for (const l of logs) expect(l).not.toContain("\n");
+});
+
+// Concurrent, because each waits for Bun's 10 second idle limit.
+describe.concurrent("mcp http connections", () => {
+  test.each(eras)("a call longer than Bun's 10 second idle limit gets its answer, $name", async ({ mode }) => {
+    const s = serveHttp({
+      defs, version: "test", log: () => {}, limiter: rateLimiter(10),
+      invoke: async () => { await Bun.sleep(13_000); return { code: 0, stdout: "slow", stderr: "" }; },
+    }, { host: "127.0.0.1", port: 0, path: "/mcp" });
+    servers.push(s);
+    const c = await connect(mode, s.url);
+    expect(((await c.callTool({ name: "groups_list", arguments: {} })).content as any[])[0].text).toBe("slow");
+    await c.close();
+  }, 20_000);
+  test("a connection that sends half a request is closed", async () => {
+    const closed = Promise.withResolvers<void>();
+    await Bun.connect({ hostname: "127.0.0.1", port: http.port, socket: {
+      open(sock) { sock.write("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: 1000\r\n\r\n{"); },
+      data() {}, close() { closed.resolve(); },
+    } });
+    await closed.promise;
+  }, 20_000);
+});
+
 describe("mcp http Origin and Host checks", () => {
   const call = (headers: Record<string, string>, port: number) => post("tools/call", { name: "groups_list", arguments: {} }, headers, port);
   test("loopback bind: local origins and no Origin pass, others get 403 before the tool runs", async () => {
     expect((await call({}, http.port)).status).toBe(200);
     expect((await call({ origin: "http://localhost:3000" }, http.port)).status).toBe(200);
     const before = okta.calls.length;
+    logs.length = 0;
     for (const origin of ["https://evil.example", "null"]) expect((await call({ origin }, http.port)).status).toBe(403);
     expect(okta.calls.length).toBe(before);
+    expect(logs[0]).toBe('mcp refused Origin "https://evil.example" (see --allow-origin)');
   });
   test("loopback bind: any local Host passes, others get 403", async () => {
     expect((await call({ host: `localhost:${http.port}` }, http.port)).status).toBe(200);
@@ -182,44 +213,53 @@ describe.each(eras)("mcp stdio, $name", ({ mode }) => {
   }, 15000);
 });
 
-// Regression test for a real bug: the SDK's StdioServerTransport only wires 'data'/'error' on
-// stdin, never onclose, so `okta-cli mcp stdio` used to hang forever once the client closed its
-// end of the pipe - an orphan process holding an Okta token in memory per disconnected client.
-describe("mcp stdio transport", () => {
-  test("process exits once stdin closes (EOF)", async () => {
-    const mainPath = join(import.meta.dir, "..", "src", "main.ts");
+// `okta-cli mcp stdio` must not outlive its client: it would be an orphan holding an Okta token.
+describe("mcp stdio shutdown", () => {
+  const init = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "t", version: "0" } } };
+  async function run(input: string, oktaUrl = "http://127.0.0.1:1", extra: string[] = []) {
     const proc = Bun.spawn({
-      cmd: ["bun", mainPath, "mcp", "stdio", "--read-only", "--include", "groups_list"],
-      env: { ...process.env, OKTA_URL: "http://127.0.0.1:1", OKTA_TOKEN: "tok" },
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
+      cmd: ["bun", join(import.meta.dir, "..", "src", "main.ts"), "mcp", "stdio", "--include", "groups_*", ...extra],
+      env: { ...process.env, OKTA_URL: oktaUrl, OKTA_TOKEN: "tok" },
+      stdin: "pipe", stdout: "pipe", stderr: "pipe",
     });
-    const initialize = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "t", version: "0" } } };
-    const stderrP = new Response(proc.stderr).text();
-    proc.stdin.write(`${JSON.stringify(initialize)}\n`);
-    proc.stdin.flush();
-    // The SDK drops requests still in flight at EOF, so read the answer before closing stdin.
-    const reader = proc.stdout.getReader();
-    const decoder = new TextDecoder();
-    let stdout = "";
-    while (!stdout.includes("\n")) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      stdout += decoder.decode(value, { stream: true });
-    }
+    const out = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+    proc.stdin.write(input);
     await proc.stdin.end();
+    const timer = setTimeout(() => proc.kill("SIGKILL"), 8000);
+    const code = await proc.exited;
+    clearTimeout(timer);
+    const [stdout, stderr] = await out;
+    return { code, stderr, messages: stdout.split("\n").filter(Boolean).map((l) => JSON.parse(l)) };
+  }
+  const lines = (...m: object[]) => m.map((x) => JSON.stringify(x) + "\n").join("");
 
-    const exitCode = await Promise.race([
-      proc.exited,
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timed out waiting for exit")), 5000)),
+  test("answers what was asked before stdin closed, then exits", async () => {
+    const r = await run(lines(init, { jsonrpc: "2.0", id: 2, method: "tools/list" }));
+    expect(r.code).toBe(0);
+    expect(r.messages.map((m) => m.id)).toEqual([1, 2]);
+    expect(r.messages[0].result.serverInfo.name).toBe("okta-cli");
+    expect(r.stderr).toContain("okta-cli mcp: serving");
+  }, 10_000);
+  test("a write still running when stdin closes reports its result", async () => {
+    const slow = startServer([
+      { method: "GET", path: "/api/v1/groups/00g1", body: { id: "00g1", type: "OKTA_GROUP", profile: { name: "Everyone" } } },
+      { method: "DELETE", path: "/api/v1/groups/00g1", handler: async () => { await Bun.sleep(700); return new Response(null, { status: 204 }); } },
     ]);
-    expect(exitCode).toBe(0);
-    for (let r = await reader.read(); !r.done; r = await reader.read()) stdout += decoder.decode(r.value, { stream: true });
-    const lines = stdout.split("\n").filter((l) => l.length > 0);
-    expect(lines).toHaveLength(1);
-    const response = JSON.parse(lines[0]!);
-    expect(response.result.serverInfo.name).toBe("okta-cli");
-    expect(await stderrP).toContain("okta-cli mcp: serving");
-  }, 10000);
+    servers.push(slow);
+    const r = await run(lines(init, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "groups_delete", arguments: { "name-or-id": "00g1" } } }), slow.url);
+    expect(r.code).toBe(0);
+    expect(slow.calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+    expect(r.messages.find((m) => m.id === 2).result.isError).toBeFalsy();
+  }, 10_000);
+  test("exits when a message is too large for the SDK", async () => {
+    const r = await run(lines(init) + "x".repeat(11 * 1024 * 1024));
+    expect(r.code).toBe(0);
+    expect(r.stderr).toContain("mcp error");
+  }, 10_000);
+  test("the rate limit applies over stdio", async () => {
+    const call = (id: number) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "groups_list", arguments: {} } });
+    const r = await run(lines(init, call(2), call(3)), okta.url, ["--rate-limit", "1"]);
+    expect(r.messages.find((m) => m.id === 2).result.isError).toBeFalsy();
+    expect(r.messages.find((m) => m.id === 3).result.content[0].text).toContain("Rate limit reached");
+  }, 10_000);
 });

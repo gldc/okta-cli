@@ -44,11 +44,11 @@ function buildDefs(ctx: Ctx, buildProgramFn: () => Command, opts: Record<string,
 }
 
 // The SDK compares hostnames only, so a full origin would never match. Browser extensions are the
-// exception: they are listed by scheme (`moz-extension://*`).
+// exception (`[::1]` aside): they are listed by scheme (`moz-extension://*`).
 function resolvedOrigins(ctx: Ctx, opts: Record<string, any>): string[] {
   const origins: string[] = opts.allowOrigin.length > 0 ? opts.allowOrigin : splitEnvList(ctx.env.OKTA_MCP_ALLOWED_ORIGINS);
   for (const o of origins) {
-    if (/[/:]/.test(o) && !o.endsWith("-extension://*")) {
+    if (/[/:]/.test(o) && !o.endsWith("-extension://*") && !/^\[[0-9a-f:.]+\]$/i.test(o)) {
       throw new ExitError(`Allowed origins are hostnames such as app.example.com, got '${o}'`);
     }
   }
@@ -56,7 +56,7 @@ function resolvedOrigins(ctx: Ctx, opts: Record<string, any>): string[] {
 }
 
 function resolvedRateLimit(ctx: Ctx, opts: Record<string, any>): number {
-  const raw = opts.rateLimit ?? ctx.env.OKTA_MCP_RATE_LIMIT ?? DEFAULT_RATE_LIMIT;
+  const raw = opts.rateLimit ?? (ctx.env.OKTA_MCP_RATE_LIMIT || DEFAULT_RATE_LIMIT);
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 1) throw new ExitError(`The rate limit must be a whole number of at least 1, got '${raw}'`);
   return n;

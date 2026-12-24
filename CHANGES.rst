@@ -12,12 +12,12 @@ v19.8.0
   or its gateway forwards ``Origin``, list the hostnames with ``--allow-origin`` or
   ``OKTA_MCP_ALLOWED_ORIGINS`` - #16
 * Changed: ``mcp serve`` answers older clients with an event stream instead of plain JSON, which
-  the MCP spec requires clients to support
-* Changed: ``mcp stdio`` drops requests that are still running when the client closes stdin, so
-  scripts must read the answer before closing it
+  the MCP spec requires clients to support; ``GET`` and ``DELETE`` on the endpoint return 405,
+  and a request body over 4 MB returns 413
 * Fix: MCP tool arguments are checked against the tool's schema before anything runs. A wrong
   type used to be dropped or turned into text, so ``users_add`` with ``activate: "false"``
-  created an active user - #15
+  created an active user. This also refuses a number for a text argument and a single value for
+  a list; ``null`` still counts as not given - #15
 * Fix: the schemas of ``trusted_origins_add``, ``governance_grants_list`` and
   ``governance_collections_resources`` put the allowed values of a list option on the list
   instead of its items

@@ -9,7 +9,8 @@ import {
   Server,
   type Tool,
 } from "@modelcontextprotocol/server";
-import { serveStdio as sdkServeStdio } from "@modelcontextprotocol/server/stdio";
+import { serveStdio as sdkServeStdio, StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { PassThrough } from "node:stream";
 import { toCallToolResult, type InvokeResult } from "./invoke";
 import type { ToolDef } from "./catalog";
 import type { RateLimiter } from "./ratelimit";
@@ -21,6 +22,11 @@ export interface ServerDeps {
   version: string;
   // Shared by every request: the HTTP transport builds a new Server for each one.
   limiter: RateLimiter;
+}
+
+// SDK errors and request headers quote the client's input: keep them to one short log line.
+function printable(s: string): string {
+  return JSON.stringify(s.slice(0, 300));
 }
 
 export function createMcpServer(deps: ServerDeps): Server {
@@ -67,12 +73,16 @@ export function serveHttp(deps: ServerDeps, opts: HttpOptions): { url: string; p
   const isLoopback = LOOPBACK_HOSTS.has(opts.host);
   const allowedOrigins = [...(isLoopback ? localhostAllowedOrigins() : []), ...(opts.allowedOrigins ?? [])];
   // Serves 2026-07-28 clients and, from the same factory, clients that open with `initialize`.
-  const mcp = createMcpHandler(() => createMcpServer(deps), { onerror: (e) => deps.log(`mcp error: ${e.message}`) });
+  const mcp = createMcpHandler(() => createMcpServer(deps), {
+    onerror: (e) => deps.log(`mcp error: ${printable(e.message)}`),
+    // Bun closes a connection after 10 idle seconds, so ping an open event stream more often.
+    keepAliveMs: 5000,
+  });
 
   const bunServer = Bun.serve({
     hostname: opts.host,
     port: opts.port,
-    fetch: async (req, srv): Promise<Response> => {
+    fetch: async (req): Promise<Response> => {
       const url = new URL(req.url);
       if (req.method === "GET" && url.pathname === "/healthz") {
         return Response.json({ ok: true, tools: deps.defs.length, version: deps.version });
@@ -82,12 +92,16 @@ export function serveHttp(deps: ServerDeps, opts: HttpOptions): { url: string; p
       }
       // The SDK handler checks neither header. Host can only be checked on a loopback bind; a
       // 0.0.0.0 bind (Docker, behind a gateway) can see any Host a proxy forwards.
-      const rejected =
-        (isLoopback ? hostHeaderValidationResponse(req, localhostAllowedHostnames()) : undefined) ??
-        originValidationResponse(req, allowedOrigins);
-      if (rejected) return rejected;
-      // Bun closes a connection after 10 idle seconds, and a tool call can run for longer.
-      srv.timeout(req, 0);
+      const badHost = isLoopback ? hostHeaderValidationResponse(req, localhostAllowedHostnames()) : undefined;
+      if (badHost) {
+        deps.log(`mcp refused Host ${printable(req.headers.get("host") ?? "")}`);
+        return badHost;
+      }
+      const badOrigin = originValidationResponse(req, allowedOrigins);
+      if (badOrigin) {
+        deps.log(`mcp refused Origin ${printable(req.headers.get("origin") ?? "")} (see --allow-origin)`);
+        return badOrigin;
+      }
       return mcp.fetch(req);
     },
   });
@@ -104,12 +118,57 @@ export function serveHttp(deps: ServerDeps, opts: HttpOptions): { url: string; p
 }
 
 export async function serveStdio(deps: ServerDeps): Promise<void> {
-  // Resolve when the client closes stdin, so the process exits instead of holding an Okta token.
-  const closed = new Promise<void>((resolve) => {
-    process.stdin.once("end", resolve);
-    process.stdin.once("close", resolve);
+  // The SDK drops running requests as soon as stdin ends, although a write may already be on its
+  // way to Okta. So it never sees the end: we close once every request has been answered.
+  const input = new PassThrough();
+  const transport = new StdioServerTransport(input);
+  const handle = sdkServeStdio(() => createMcpServer(deps), {
+    transport,
+    onerror: (e) => deps.log(`mcp error: ${printable(e.message)}`),
   });
-  const handle = sdkServeStdio(() => createMcpServer(deps), { onerror: (e) => deps.log(`mcp error: ${e.message}`) });
-  await closed;
+
+  const pending = new Set<unknown>();
+  let ended = false;
+  let resolve!: () => void;
+  const finished = new Promise<void>((r) => { resolve = r; });
+  const finishIfDone = () => { if (ended && input.readableLength === 0 && pending.size === 0) resolve(); };
+
+  const { onmessage, onclose } = transport;
+  const send = transport.send.bind(transport);
+  transport.onmessage = (m) => {
+    // A subscription stays open until the client leaves, so it is never waited for.
+    if ("method" in m && "id" in m && m.method !== "subscriptions/listen") pending.add(m.id);
+    // A cancelled request gets no answer.
+    if ("method" in m && m.method === "notifications/cancelled") pending.delete(m.params?.requestId);
+    onmessage?.(m);
+  };
+  transport.send = async (m) => {
+    try {
+      await send(m);
+    } finally {
+      if (!("method" in m)) pending.delete(m.id);
+      finishIfDone();
+    }
+  };
+  // The SDK closes the transport itself when stdout breaks or a message is too large.
+  transport.onclose = () => {
+    onclose?.();
+    resolve();
+  };
+
+  const onEnd = () => {
+    ended = true;
+    // The last chunk may still be on its way through `input`.
+    const check = () => { if (input.readableLength > 0) setImmediate(check); else finishIfDone(); };
+    setImmediate(check);
+  };
+  process.stdin.once("end", onEnd);
+  process.stdin.once("close", onEnd);
+  process.stdin.pipe(input, { end: false });
+
+  await finished;
+  // Let go of stdin, so the process exits instead of holding an Okta token.
+  process.stdin.unpipe(input);
+  process.stdin.pause();
   await handle.close();
 }

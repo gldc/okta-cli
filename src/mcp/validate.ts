@@ -2,8 +2,9 @@ import { Ajv2020, type ErrorObject, type ValidateFunction } from "ajv/dist/2020.
 import type { ToolDef } from "./catalog";
 
 // Tool schemas have no `$schema`, which MCP defines as JSON Schema 2020-12.
+// Stops at the first problem: with `allErrors`, one request with a long bad list could use gigabytes.
 // `verbose` adds the failing schema to each error, which describe() reads for anyOf.
-const ajv = new Ajv2020({ strict: false, allErrors: true, verbose: true });
+const ajv = new Ajv2020({ strict: false, verbose: true });
 // Compiled on first use: a server can list ~780 tools and only ever run a handful.
 const compiled = new WeakMap<ToolDef, ValidateFunction>();
 
@@ -26,7 +27,9 @@ export function validateInput(def: ToolDef, input: Record<string, unknown>): str
     validate = ajv.compile(def.inputSchema);
     compiled.set(def, validate);
   }
-  if (validate(input)) return undefined;
+  // Some clients send null for an argument they leave out; buildArgv skips it as well.
+  const given = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== null));
+  if (validate(given)) return undefined;
   // An anyOf failure also reports each branch; the anyOf error alone says it all.
   const errors = (validate.errors ?? []).filter((e) => !e.schemaPath.includes("/anyOf/"));
   return errors.map(describe).join("; ");

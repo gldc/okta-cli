@@ -39,7 +39,7 @@ export function registerMisc(program: Command, ctx: Ctx): void {
         ctx.io.out("done.\n");
       }
       return undefined;
-    }));
+    }, { progress: false }));
 
   addOutputOptions(addVerbose(program.command("raw").description("Perform a request against the specified API endpoint").argument("<api_endpoint>")
     .addOption(new Option("-X, --http-method <method>", "HTTP method; default: get").choices(["get", "post", "put", "delete", "patch"]).default("get"))

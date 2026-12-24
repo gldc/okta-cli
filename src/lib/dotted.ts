@@ -41,11 +41,13 @@ export function dottedKeys(obj: Record<string, unknown>, prePath = ""): string[]
   return out;
 }
 
+// Array items are addressed by index, as either `target.0.id` or `target[0].id`.
 export function getDotted(obj: unknown, path: string): unknown {
   let cur: unknown = obj;
-  for (const part of path.split(".")) {
-    if (!isPlainObject(cur)) return undefined;
-    cur = cur[part];
+  for (const part of path.replace(/\[(\d+)\]/g, ".$1").split(".")) {
+    if (Array.isArray(cur)) cur = /^\d+$/.test(part) ? cur[Number(part)] : undefined;
+    else if (isPlainObject(cur)) cur = cur[part];
+    else return undefined;
   }
   return cur;
 }

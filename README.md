@@ -249,11 +249,18 @@ Reasoning: `okta-cli` tries to determine the column separator, and without one .
 Commands that return an object or a list support `-j/--json` (indented, sorted keys),
 `-y/--yaml`, `--csv` (`--csv-dialect excel|excel-tab|unix`, sorted dotted keys) and, for
 commands with default fields, a table (`--output-fields <csv>` to override, `--colwidth <n>`
-to truncate cells). Commands that print a plain confirmation string (e.g. `users
+to truncate cells). `--add-output-fields <csv>` keeps the default fields and appends more, e.g.
+`users list --add-output-fields profile.department`. Field names are dotted paths; address
+array items by index, as `target.0.displayName` or `'target[0].displayName'` (quote the
+brackets, most shells expand them). Commands that print a plain confirmation string (e.g. `users
 sessions-revoke`, `tokens revoke`, `users unlink`) only take `-v`.
 
 With no output flag: commands that have default table fields print a table if the result is
 non-empty, otherwise JSON; commands without default table fields always print JSON.
+
+While a multi-page fetch runs, a `Fetched <n> items...` line on stderr shows progress. It is
+removed before the result prints, and is off when stderr is not a terminal, with `-v`, and in
+MCP mode.
 
 ## Exit codes
 

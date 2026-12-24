@@ -8,6 +8,7 @@ export interface OutputOptions {
   csv?: boolean;
   csvDialect?: string;
   outputFields?: string | null;
+  addOutputFields?: string;
   colwidth?: number;
 }
 
@@ -71,6 +72,11 @@ export function toTable(rowsIn: unknown, fieldsSpec: string | null | undefined, 
   return out;
 }
 
+function tableFields(opts: OutputOptions): string | null | undefined {
+  if (!opts.outputFields || !opts.addOutputFields) return opts.outputFields;
+  return [...new Set([...opts.outputFields.split(","), ...opts.addOutputFields.split(",")])].join(",");
+}
+
 export function formatResult(rv: unknown, opts: OutputOptions, warn: (msg: string) => void): string | undefined {
   if (rv === undefined) return undefined;
   if (typeof rv === "string") return rv;
@@ -78,6 +84,6 @@ export function formatResult(rv: unknown, opts: OutputOptions, warn: (msg: strin
   if (opts.yaml) return toYaml(rv);
   if (opts.csv) return toCsv(rv, opts.csvDialect ?? "excel");
   const nonEmpty = Array.isArray(rv) ? rv.length > 0 : isPlainObject(rv) && Object.keys(rv).length > 0;
-  if (opts.outputFields && nonEmpty) return toTable(rv, opts.outputFields, opts.colwidth, warn);
+  if (opts.outputFields && nonEmpty) return toTable(rv, tableFields(opts), opts.colwidth, warn);
   return toSortedJson(rv);
 }

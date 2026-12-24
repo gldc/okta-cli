@@ -1,3 +1,13 @@
+v19.7.0
+=======
+
+* New: ``--output-fields`` can address array items by index, e.g. ``raw logs --output-fields
+  'uuid,target[0].displayName'`` (or ``target.0.displayName``) - flypenguin/okta-cli#18
+* New: ``--add-output-fields`` prints more fields next to a command's default ones, where
+  ``--output-fields`` replaces them - flypenguin/okta-cli#19
+* New: multi-page fetches show a ``Fetched <n> items...`` line on stderr when it is a
+  terminal - flypenguin/okta-cli#22
+
 v19.6.1
 =======
 

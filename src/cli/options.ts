@@ -31,7 +31,10 @@ export function addOutputOptions(cmd: Command, defaultFields: string | null): Co
     .option("--csv", "Print output as CSV format. Will ignore --output-fields parameter if set")
     .option("--csv-dialect <dialect>", "Use this CSV dialect with CSV output (excel, excel-tab, unix)", "excel")
     .option("--colwidth <n>", "Limit column width; default: unlimited", int);
-  if (defaultFields) cmd.option("--output-fields <fields>", "Override default fields in table format", defaultFields);
+  if (defaultFields) {
+    cmd.option("--output-fields <fields>", "Override default fields in table format", defaultFields)
+      .option("--add-output-fields <fields>", "Fields to print in addition to the default fields in table format");
+  }
   else cmd.option("--output-fields <fields>", "Fields to print in table format (default: JSON output)");
   return cmd;
 }
@@ -60,14 +63,23 @@ export function mapError(ctx: Ctx, e: unknown): number {
   return 254;
 }
 
-export function action(ctx: Ctx, handler: Handler, options: { client?: boolean } = {}) {
+export function action(ctx: Ctx, handler: Handler, options: { client?: boolean; progress?: boolean } = {}) {
   return async (...cmdArgs: unknown[]): Promise<void> => {
     cmdArgs.pop(); // Command instance
     const opts = (cmdArgs.pop() ?? {}) as Record<string, any>;
     const args = cmdArgs as string[];
     try {
       const client = options.client === false ? (undefined as unknown as OktaClient) : await ctx.getClient(opts.verbose ?? 0);
+      const { progress } = ctx.io;
+      if (progress && client && options.progress !== false && !opts.verbose) {
+        let fetched = 0;
+        client.onPage = (count, more) => {
+          fetched += count;
+          if (more) progress(`Fetched ${fetched} items...`);
+        };
+      }
       const rv = await handler(client, opts, ...args);
+      progress?.(null);
       const text = formatResult(rv, opts, (m) => ctx.io.err(m + "\n"));
       if (text !== undefined) ctx.io.out(text.endsWith("\n") ? text : text + "\n");
     } catch (e) {

@@ -76,10 +76,22 @@ describe("users", () => {
     ]);
     const t = testCtx(srv.url);
     await runTest(["users", "delete", "bob@x.com", "--no-confirmation", "-e"], t.ctx);
-    expect(t.out.at(-1)).toBe("User bob@x.com deactivated, not deleted. To delete the user permanently, run this command again.\n");
+    expect(t.out.at(-1)).toBe("User bob@x.com deactivated, not deleted. A second delete (users delete 00u1) removes the user permanently.\n");
     expect(srv.calls.at(-1)).toMatchObject({ method: "DELETE", query: { sendEmail: "true" } });
     await runTest(["users", "delete", "bob@x.com", "--no-confirmation"], t.ctx);
     expect(t.out.at(-1)).toBe("User bob@x.com deleted.\n");
+  });
+
+  test("delete refuses 'me' (the token's owner) and anything that isn't one user", async () => {
+    srv = startServer([
+      { method: "GET", path: "/api/v1/users/me", body: { id: "00uadmin", status: "ACTIVE" } },
+      { method: "GET", path: "/api/v1/users/", body: [{ id: "00u1", status: "ACTIVE" }] },
+      { method: "DELETE", path: /.*/ },
+    ]);
+    for (const id of ["me", "ME", "", " ", "."]) {
+      expect(await runTest(["users", "delete", id, "--no-confirmation"], testCtx(srv.url).ctx)).toBe(255);
+    }
+    expect(srv.calls.filter((c) => c.method !== "GET" || c.path.endsWith("/me"))).toEqual([]);
   });
 
   test("delete of an unknown user fails without a DELETE request", async () => {

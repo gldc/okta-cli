@@ -7,6 +7,8 @@ v19.7.0
   ``--output-fields`` replaces them - flypenguin/okta-cli#19
 * New: multi-page fetches show a ``Fetched <n> items...`` line on stderr when it is a
   terminal - flypenguin/okta-cli#22
+* Fix: MCP tool calls can no longer read a local file through ``--from-json FILE:<path>`` on
+  ``users update`` and ``users replace``; ``FILE:`` still works on the command line
 
 v19.6.1
 =======

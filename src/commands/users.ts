@@ -136,12 +136,19 @@ export function registerUsers(program: Command, ctx: Ctx): Command {
   addVerbose(g.command("unlock").description("Unlock a locked user").argument("<login_or_id>"))
     .action(action(ctx, async (client, _o, id) => { await client.json("POST", `/users/${id}/lifecycle/unlock`); return `User '${id}' unlocked.`; }));
 
-  addVerbose(g.command("delete").description("Delete a user (DESTRUCTIVE OPERATION)").argument("<login_or_id>")
+  addVerbose(g.command("delete").description("Deactivate a user, or permanently delete one that is already deactivated (DESTRUCTIVE OPERATION)").argument("<login_or_id>")
     .option("-e, --send-email", "Send email if set").option("--no-confirmation", "Don't ask - DANGER!!"))
     .action(action(ctx, async (client, opts, id) => {
+      // Okta reads "me" as the owner of the API token.
+      if (id.trim() === "" || id.toLowerCase() === "me") throw new ExitError(`'${id}' is not a login or user ID`);
       confirm(id, `DANGER!! Do you REALLY want to do this?\nThen enter '${id}': `, opts.confirmation === false);
-      await client.json("DELETE", `/users/${id}`, { query: sendEmailQuery(opts.sendEmail) });
-      return `User ${id} deleted.`;
+      // Okta answers both cases with an empty 204: the status beforehand decides which one it was.
+      const user: any = await client.json("GET", `/users/${encodeURIComponent(id)}`);
+      if (typeof user?.id !== "string") throw new ExitError(`No single user found for '${id}'`);
+      await client.json("DELETE", `/users/${user.id}`, { query: sendEmailQuery(opts.sendEmail) });
+      return user.status === "DEPROVISIONED"
+        ? `User ${id} deleted.`
+        : `User ${id} deactivated, not deleted. A second delete (users delete ${user.id}) removes the user permanently.`;
     }));
 
   addVerbose(g.command("suspend").description("Suspend a user").argument("<login_or_id>"))

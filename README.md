@@ -258,8 +258,8 @@ sessions-revoke`, `tokens revoke`, `users unlink`) only take `-v`.
 With no output flag: commands that have default table fields print a table if the result is
 non-empty, otherwise JSON; commands without default table fields always print JSON.
 
-In a table on a terminal, the ids of users, groups and apps are hyperlinks to their Admin Console
-page (usually Ctrl- or Cmd-click). This needs a terminal that supports OSC 8 links, such as
+In a table on a terminal, the ids of users, groups, apps, realms, brands and authorization servers
+are hyperlinks to their Admin Console page (usually Ctrl- or Cmd-click). This needs a terminal that supports OSC 8 links, such as
 iTerm2, VS Code, Ghostty or Kitty; others show the plain id. JSON, YAML, CSV, piped output and MCP
 results never contain links. Set `OKTA_CLI_NO_HYPERLINKS=1` to turn them off. With a custom domain,
 the CLI makes one extra request, to `/.well-known/okta-organization`, to find the org's Okta domain.

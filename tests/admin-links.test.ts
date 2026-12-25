@@ -35,6 +35,25 @@ describe("adminPath", () => {
     expect(adminPath({ clientId: APP }, "clientId")).toBeUndefined();
   });
 
+  test("brands and authorization servers by id prefix", () => {
+    expect(adminPath({ id: "bnd3go5kbbWGFBEyE0x7" }, "id")).toBe("/admin/customizations/brands/bnd3go5kbbWGFBEyE0x7");
+    expect(adminPath({ id: "aus5rb5mt2H3d1TJd0h7" }, "id")).toBe("/admin/oauth2/as/aus5rb5mt2H3d1TJd0h7");
+  });
+
+  test("realms, but not devices, which share the prefix", () => {
+    const id = "guo87sjd1lTQXwGTm0x7";
+    expect(adminPath({ id, isDefault: false, profile: { name: "Partners" } }, "id")).toBe(`/admin/realms/${id}`);
+    expect(adminPath({ realmId: id }, "realmId")).toBe(`/admin/realms/${id}`);
+    expect(adminPath({ actions: { assignUserToRealm: { realmId: id } } }, "actions.assignUserToRealm.realmId")).toBe(`/admin/realms/${id}`);
+    const device = { id, status: "ACTIVE", resourceType: "UDDevice", profile: { displayName: "iPhone" } };
+    expect(adminPath(device, "id")).toBeUndefined();
+    expect(adminPath({ device }, "device.id")).toBeUndefined();
+  });
+
+  test("ids of types without a documented page are not linked", () => {
+    for (const prefix of ["rst", "nzo", "0pr", "aut"]) expect(adminPath({ id: `${prefix}wrlr34lIQTX4Di697`, name: "x" }, "id")).toBeUndefined();
+  });
+
   test("anything that is not exactly an id is left alone", () => {
     for (const id of ["00u1", `${USER}\x1b\\`, `x ${USER}`, 5, null]) expect(adminPath({ id }, "id")).toBeUndefined();
   });

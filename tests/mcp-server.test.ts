@@ -224,9 +224,14 @@ describe("mcp stdio shutdown", () => {
       stdin: "pipe", stdout: "pipe", stderr: "pipe",
     });
     const out = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-    proc.stdin.write(input);
-    await proc.stdin.end();
     const timer = setTimeout(() => proc.kill("SIGKILL"), 8000);
+    try {
+      await proc.stdin.write(input);
+      await proc.stdin.end();
+    } catch (e) {
+      // The server may exit before it has read everything, for example after a message that is too large.
+      if ((e as NodeJS.ErrnoException).code !== "EPIPE") throw e;
+    }
     const code = await proc.exited;
     clearTimeout(timer);
     const [stdout, stderr] = await out;

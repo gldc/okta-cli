@@ -1,3 +1,8 @@
+v19.9.0
+=======
+
+* New: realm, brand and authorization server ids in tables link to their Admin Console page too
+
 v19.8.0
 =======
 
